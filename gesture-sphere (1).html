@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gesture Sphere — Touch Experience</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #4afe7a; --cyan: #00e5ff; --magenta: #ff00c8;
+    --panel-bg: rgba(6,8,6,0.92); --border: rgba(74,254,122,0.2);
+    --mono: 'Space Mono', monospace;
+  }
+  html, body { width:100%; height:100%; background:#000; overflow:hidden; font-family:var(--mono); color:#fff; cursor:crosshair; }
+
+  #video {
+    position:fixed; inset:0; width:100%; height:100%;
+    object-fit:cover; transform:scaleX(-1);
+    opacity:0; transition:opacity 1.2s ease; z-index:0;
+  }
+  #video.show { opacity:0.38; }
+  #canvas { position:fixed; inset:0; width:100%; height:100%; z-index:1; }
+
+  .screen {
+    position:fixed; inset:0; z-index:50;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:20px; transition:opacity 0.7s ease;
+  }
+  .screen.gone { opacity:0; pointer-events:none; }
+
+  #s-loader { background:#000; }
+  .load-label { font-size:10px; letter-spacing:.25em; color:#444; text-transform:uppercase; }
+  .bar { width:220px; height:1px; background:#111; }
+  .bar-fill { height:100%; background:var(--green); width:0; transition:width .4s ease; }
+
+  #s-activate { background:#000; }
+  .big-title {
+    font-family:'Syne',sans-serif; font-weight:800;
+    font-size:clamp(36px,6vw,72px); line-height:1.05;
+    text-align:center; letter-spacing:-1px;
+  }
+  .big-title em { font-style:normal; color:var(--green); }
+  .sub { font-size:10px; letter-spacing:.2em; color:#444; text-transform:uppercase; }
+  #btn-activate {
+    margin-top:8px; padding:14px 52px;
+    font-family:var(--mono); font-size:11px; letter-spacing:.2em;
+    text-transform:uppercase; color:#000; background:var(--green);
+    border:none; cursor:pointer;
+    clip-path:polygon(10px 0%,100% 0%,calc(100% - 10px) 100%,0% 100%);
+    transition:transform .15s, background .15s;
+  }
+  #btn-activate:hover { background:#fff; transform:scale(1.04); }
+  #btn-activate:disabled { background:#333; color:#666; cursor:not-allowed; transform:none; }
+  .err { font-size:10px; color:#ff4444; letter-spacing:.1em; text-align:center; max-width:320px; display:none; line-height:1.6; }
+
+  #guide {
+    position:fixed; top:20px; left:20px; z-index:10;
+    background:var(--panel-bg); border:1px solid var(--border);
+    padding:20px; width:286px; backdrop-filter:blur(14px);
+    transition:opacity .35s, transform .35s;
+  }
+  #guide.hide { opacity:0; pointer-events:none; transform:translateX(-12px); }
+  .g-title { font-size:10px; letter-spacing:.22em; color:var(--green); margin-bottom:14px; text-transform:uppercase; }
+  .g-section { font-size:9px; letter-spacing:.25em; margin:12px 0 8px; text-transform:uppercase; }
+  .g-section.one { color:var(--cyan); } .g-section.two { color:var(--magenta); }
+  .g-row { display:flex; gap:8px; margin-bottom:9px; align-items:flex-start; }
+  .g-icon { font-size:15px; line-height:1.5; flex-shrink:0; }
+  .g-name { font-size:11px; font-weight:700; color:#ddd; }
+  .g-desc { font-size:10px; color:#555; margin-top:1px; }
+  hr.div { border:none; border-top:1px solid var(--border); margin:12px 0; }
+  #btn-hide {
+    width:100%; padding:9px; font-family:var(--mono); font-size:10px;
+    letter-spacing:.18em; text-transform:uppercase; background:transparent;
+    border:1px solid rgba(255,255,255,.12); color:#666; cursor:pointer; margin-top:4px;
+    transition:border-color .2s, color .2s;
+  }
+  #btn-hide:hover { border-color:var(--green); color:var(--green); }
+
+  #btn-show {
+    position:fixed; top:20px; left:20px; z-index:10;
+    padding:10px 18px; font-family:var(--mono); font-size:10px;
+    letter-spacing:.18em; text-transform:uppercase;
+    background:var(--panel-bg); border:1px solid var(--border);
+    color:var(--green); cursor:pointer; backdrop-filter:blur(12px);
+    display:none;
+  }
+  #btn-show:hover { background:rgba(74,254,122,.1); }
+
+  #btn-audio {
+    position:fixed; top:20px; right:20px; z-index:10;
+    padding:11px 18px; font-family:var(--mono); font-size:11px;
+    letter-spacing:.14em; text-transform:uppercase;
+    background:rgba(74,254,122,.1); border:1px solid var(--green);
+    color:var(--green); cursor:pointer; backdrop-filter:blur(12px);
+    display:none;
+  }
+  #btn-audio:hover { background:rgba(74,254,122,.22); }
+  #btn-audio.off { border-color:#333; color:#444; background:transparent; }
+
+  #status {
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    z-index:10; font-size:10px; letter-spacing:.2em; text-transform:uppercase;
+    color:#2a2a2a; display:none; text-align:center; white-space:nowrap;
+  }
+  #status .active { color:var(--green); }
+  .badge { position:fixed; bottom:20px; right:20px; z-index:10; font-size:10px; letter-spacing:.1em; color:#222; display:none; }
+</style>
+</head>
+<body>
+
+<div id="s-loader" class="screen">
+  <div class="load-label" id="load-text">Initialising</div>
+  <div class="bar"><div class="bar-fill" id="bar-fill"></div></div>
+</div>
+
+<div id="s-activate" class="screen gone">
+  <div class="big-title">Touch<br><em>Experience</em></div>
+  <div class="sub">Gesture-controlled particle sphere</div>
+  <button id="btn-activate">&#9654;&nbsp;&nbsp;Activate Camera</button>
+  <div class="err" id="err-msg"></div>
+</div>
+
+<video id="video" playsinline muted></video>
+<canvas id="canvas"></canvas>
+
+<div id="guide" class="hide">
+  <div class="g-title">Gesture Controls</div>
+  <div class="g-section one">One Hand</div>
+  <div class="g-row"><span class="g-icon">🤚</span><div><div class="g-name">Open Palm</div><div class="g-desc">Expand sphere</div></div></div>
+  <div class="g-row"><span class="g-icon">🤌</span><div><div class="g-name">Pinch</div><div class="g-desc">Shrink sphere</div></div></div>
+  <div class="g-row"><span class="g-icon">✊</span><div><div class="g-name">Fist</div><div class="g-desc">Trigger explosion</div></div></div>
+  <div class="g-row"><span class="g-icon">✌️</span><div><div class="g-name">Peace Sign</div><div class="g-desc">Change color scheme</div></div></div>
+  <hr class="div">
+  <div class="g-section two">Two Hands</div>
+  <div class="g-row"><span class="g-icon">🤲</span><div><div class="g-name">Hand Distance</div><div class="g-desc">Control sphere size</div></div></div>
+  <div class="g-row"><span class="g-icon">🫷</span><div><div class="g-name">Left Hand (Cyan)</div><div class="g-desc">X-axis rotation</div></div></div>
+  <div class="g-row"><span class="g-icon">🫸</span><div><div class="g-name">Right Hand (Magenta)</div><div class="g-desc">Y-axis rotation</div></div></div>
+  <div class="g-row"><span class="g-icon">🤌🤌</span><div><div class="g-name">Both Pinch</div><div class="g-desc">Control particle density</div></div></div>
+  <button id="btn-hide">Hide Guide</button>
+</div>
+<button id="btn-show">Show Guide</button>
+<button id="btn-audio">&#127925; Audio On</button>
+<div id="status"></div>
+<div class="badge">Made with &#10024;</div>
+
+<script>
+const canvas  = document.getElementById('canvas');
+const ctx     = canvas.getContext('2d');
+const video   = document.getElementById('video');
+const sLoader = document.getElementById('s-loader');
+const sAct    = document.getElementById('s-activate');
+const guide   = document.getElementById('guide');
+const statusEl= document.getElementById('status');
+const badge   = document.querySelector('.badge');
+const barFill = document.getElementById('bar-fill');
+const loadTxt = document.getElementById('load-text');
+const errMsg  = document.getElementById('err-msg');
+const btnAct  = document.getElementById('btn-activate');
+const btnAudio= document.getElementById('btn-audio');
+const btnHide = document.getElementById('btn-hide');
+const btnShow = document.getElementById('btn-show');
+
+function resize(){ canvas.width=innerWidth; canvas.height=innerHeight; }
+resize(); window.addEventListener('resize', resize);
+
+// ── COLORS ──
+const SCHEMES=[
+  {inner:[255,40,0],  outer:[255,160,0] },
+  {inner:[0,200,255], outer:[0,70,200]  },
+  {inner:[255,0,180], outer:[120,0,255] },
+  {inner:[60,255,80], outer:[0,170,70]  },
+  {inner:[255,220,0], outer:[255,70,0]  },
+];
+let cIdx=0, prevCIdx=0, colorT=1;
+
+// ── SPHERE STATE ──
+const sph={ r:0, tr:0, base:0, rx:0, ry:0, rvx:.003, rvy:.005, exploding:false, et:0, density:3500 };
+
+// ── PARTICLES ──
+let pts=[];
+function buildPts(n){
+  pts=Array.from({length:n},(_,i)=>{
+    const phi  =Math.acos(1-2*(i+.5)/n);
+    const theta=Math.PI*(1+Math.sqrt(5))*(i+.5);
+    return{phi,theta,jr:1+Math.random()*.09,sz:.7+Math.random()*1.4,ev:[0,0,0]};
+  });
+}
+buildPts(sph.density);
+
+// ── HANDS ──
+let hL=null,hR=null,lastFist=false,lastPeace=false;
+
+// ── AUDIO ──
+let aCtx=null,audioOn=true;
+function ensureAudio(){ if(!aCtx) aCtx=new(window.AudioContext||window.webkitAudioContext)(); }
+function tone(f,d=.12,type='sine',v=.07){
+  if(!audioOn||!aCtx)return;
+  const o=aCtx.createOscillator(),g=aCtx.createGain();
+  o.connect(g);g.connect(aCtx.destination);o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(v,aCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,aCtx.currentTime+d);
+  o.start();o.stop(aCtx.currentTime+d);
+}
+function boom(){[80,120,55,200].forEach((f,i)=>setTimeout(()=>tone(f,.35,'sawtooth',.05),i*45));}
+
+// ── UTILS ──
+const lerp=(a,b,t)=>a+(b-a)*t;
+function lerpC(c1,c2,t){return[~~lerp(c1[0],c2[0],t),~~lerp(c1[1],c2[1],t),~~lerp(c1[2],c2[2],t)];}
+function rotXY(x,y,z,rx,ry){
+  let x1=x*Math.cos(ry)+z*Math.sin(ry),z1=-x*Math.sin(ry)+z*Math.cos(ry);
+  let y1=y*Math.cos(rx)-z1*Math.sin(rx),z2=y*Math.sin(rx)+z1*Math.cos(rx);
+  return[x1,y1,z2];
+}
+
+// ── GESTURE CLASSIFY ──
+function classify(lm){
+  const tips=[8,12,16,20],pips=[6,10,14,18];
+  const ext=tips.map((t,i)=>lm[t].y<lm[pips[i]].y);
+  const tExt=lm[4].x<lm[3].x;
+  const pd=Math.hypot(lm[4].x-lm[8].x,lm[4].y-lm[8].y);
+  const open=ext.filter(Boolean).length;
+  if(pd<.065)return'pinch';
+  if(open===0&&!tExt)return'fist';
+  if(ext[0]&&ext[1]&&!ext[2]&&!ext[3])return'peace';
+  if(open>=3)return'open';
+  return'idle';
+}
+const ctr=lm=>({x:lm[9].x,y:lm[9].y});
+
+// ── SKELETON ──
+const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
+function drawSkel(lm,rgb){
+  if(!lm)return;
+  const W=canvas.width,H=canvas.height;
+  ctx.strokeStyle=`rgba(${rgb},.65)`;ctx.lineWidth=1.5;
+  CONN.forEach(([a,b])=>{
+    ctx.beginPath();
+    ctx.moveTo((1-lm[a].x)*W,lm[a].y*H);
+    ctx.lineTo((1-lm[b].x)*W,lm[b].y*H);
+    ctx.stroke();
+  });
+  lm.forEach(p=>{ctx.beginPath();ctx.arc((1-p.x)*W,p.y*H,3,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fill();});
+}
+
+// ── DRAW SPHERE ──
+function draw(){
+  const W=canvas.width,H=canvas.height,cx=W/2,cy=H/2,r=sph.r;
+  ctx.clearRect(0,0,W,H);
+  const s=SCHEMES[cIdx],ps=SCHEMES[prevCIdx];
+  const inner=lerpC(ps.inner,s.inner,colorT),outer=lerpC(ps.outer,s.outer,colorT);
+  // glow
+  const grd=ctx.createRadialGradient(cx,cy,0,cx,cy,r*1.55);
+  grd.addColorStop(0,`rgba(${inner},.07)`);grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);
+  // particles
+  const ease=sph.et<.5?4*sph.et**3:1-(-2*sph.et+2)**3/2;
+  const rend=pts.map(p=>{
+    const nx=Math.sin(p.phi)*Math.cos(p.theta),ny=Math.cos(p.phi),nz=Math.sin(p.phi)*Math.sin(p.theta);
+    let[rx,ry,rz]=rotXY(nx,ny,nz,sph.rx,sph.ry);
+    let px=cx+rx*r*p.jr,py=cy+ry*r*p.jr;
+    if(sph.exploding){px+=p.ev[0]*ease*r*.9;py+=p.ev[1]*ease*r*.9;}
+    const d=(rz+1)/2;
+    return{px,py,a:.15+d*.85,sc:.35+d*.9,c:lerpC(outer,inner,d),sz:p.sz};
+  });
+  rend.sort((a,b)=>a.d-b.d);
+  rend.forEach(({px,py,a,sc,c,sz})=>{ctx.beginPath();ctx.arc(px,py,sz*sc,0,Math.PI*2);ctx.fillStyle=`rgba(${c},${a})`;ctx.fill();});
+  drawSkel(hL,'0,229,255');
+  drawSkel(hR,'255,0,200');
+}
+
+// ── MAIN TICK ──
+function tick(){
+  requestAnimationFrame(tick);
+  const base=Math.min(canvas.width,canvas.height)*.28;
+  sph.base=base;
+  sph.rx+=sph.rvx;sph.ry+=sph.rvy;
+  sph.r=lerp(sph.r,sph.tr,.065);
+  if(colorT<1)colorT=Math.min(colorT+.045,1);
+  if(sph.exploding){sph.et+=.035;if(sph.et>=1){sph.exploding=false;sph.et=0;}}
+
+  if(hL&&hR){
+    const lc=ctr(hL),rc=ctr(hR);
+    const dist=Math.hypot(lc.x-rc.x,lc.y-rc.y);
+    sph.tr=base*(.5+dist*1.9);
+    sph.rvx=lerp(sph.rvx,(lc.y-.5)*.014,.12);
+    sph.rvy=lerp(sph.rvy,(rc.x-.5)*.014,.12);
+    const lg=classify(hL),rg=classify(hR);
+    if(lg==='pinch'&&rg==='pinch'){
+      sph.density=Math.max(600,Math.min(8000,sph.density+(dist>.4?100:-100)));
+      if(sph.density%200<100)buildPts(sph.density);
+      setStatus('Both Pinch — Density');
+    }else setStatus('Two Hands Active');
+  } else {
+    sph.rvx=lerp(sph.rvx,.003,.04);sph.rvy=lerp(sph.rvy,.005,.04);
+    const hand=hL||hR;
+    if(hand){
+      const g=classify(hand);
+      if(g==='open'){sph.tr=base*1.55;setStatus('Open Palm — Expand');}
+      else if(g==='pinch'){sph.tr=base*.5;setStatus('Pinch — Shrink');}
+      else if(g==='fist'){
+        if(!lastFist&&!sph.exploding){
+          sph.exploding=true;sph.et=0;boom();
+          pts.forEach(p=>{
+            const[rx,ry,rz]=rotXY(Math.sin(p.phi)*Math.cos(p.theta),Math.cos(p.phi),Math.sin(p.phi)*Math.sin(p.theta),sph.rx,sph.ry);
+            p.ev=[rx*(2+Math.random()),ry*(2+Math.random()),rz*(2+Math.random())];
+          });
+        }
+        lastFist=true;setStatus('Fist — Explosion!');
+      } else if(g==='peace'){
+        if(!lastPeace){prevCIdx=cIdx;cIdx=(cIdx+1)%SCHEMES.length;colorT=0;tone(660,.18);lastPeace=true;setStatus('Peace — Color Change');}
+      } else {
+        sph.tr=lerp(sph.tr,base,.025);setStatus('');
+      }
+      if(g!=='fist')lastFist=false;
+      if(g!=='peace')lastPeace=false;
+    } else {
+      sph.tr=lerp(sph.tr,base,.025);setStatus('');
+    }
+  }
+  draw();
+}
+
+function setStatus(msg){
+  statusEl.innerHTML=msg?`<span class="active">${msg.toUpperCase()}</span>`:'';
+}
+
+// ── MEDIAPIPE INIT ──
+function initMP(videoEl){
+  function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Script load failed: '+src));document.head.appendChild(s);});}
+  const base='https://cdn.jsdelivr.net/npm/@mediapipe/';
+  loadScript(base+'hands/hands.js')
+    .then(()=>loadScript(base+'camera_utils/camera_utils.js'))
+    .then(()=>{
+      const hands=new Hands({locateFile:f=>`${base}hands/${f}`});
+      hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.7,minTrackingConfidence:.6});
+      hands.onResults(res=>{
+        hL=null;hR=null;
+        if(res.multiHandLandmarks&&res.multiHandedness){
+          res.multiHandLandmarks.forEach((lm,i)=>{
+            // MediaPipe flips left/right; mirror it back
+            if(res.multiHandedness[i].label==='Right')hL=lm;else hR=lm;
+          });
+        }
+      });
+      const cam=new Camera(videoEl,{
+        onFrame:async()=>{await hands.send({image:videoEl});},
+        width:1280,height:720
+      });
+      cam.start();
+    })
+    .catch(err=>console.warn('MediaPipe unavailable:',err));
+}
+
+// ── ACTIVATE ──
+btnAct.addEventListener('click', async function(){
+  ensureAudio();
+  btnAct.disabled=true;
+  btnAct.textContent='Starting…';
+  errMsg.style.display='none';
+  try {
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720,facingMode:'user'},audio:false});
+    video.srcObject=stream;
+    await video.play();
+    video.classList.add('show');
+
+    // Init sphere size
+    sph.base=Math.min(canvas.width,canvas.height)*.28;
+    sph.r=sph.base; sph.tr=sph.base;
+
+    // Show UI
+    sAct.classList.add('gone');
+    guide.classList.remove('hide');
+    btnAudio.style.display='block';
+    statusEl.style.display='block';
+    badge.style.display='block';
+    tone(440,.2);
+
+    // Start render loop
+    requestAnimationFrame(tick);
+
+    // Load MediaPipe async (sphere renders even before hands)
+    initMP(video);
+
+  } catch(e){
+    btnAct.disabled=false;
+    btnAct.textContent='&#9654;&nbsp;&nbsp;Activate Camera';
+    errMsg.textContent=e.name==='NotAllowedError'
+      ?'Camera permission denied. Please allow camera access in your browser settings and try again.'
+      :`Camera error: ${e.message}`;
+    errMsg.style.display='block';
+  }
+});
+
+// ── GUIDE TOGGLE ──
+btnHide.addEventListener('click',()=>{guide.classList.add('hide');btnShow.style.display='block';});
+btnShow.addEventListener('click',()=>{guide.classList.remove('hide');btnShow.style.display='none';});
+
+// ── AUDIO TOGGLE ──
+btnAudio.addEventListener('click',()=>{
+  ensureAudio();audioOn=!audioOn;
+  btnAudio.textContent=audioOn?'&#127925; Audio On':'&#128263; Audio Off';
+  btnAudio.classList.toggle('off',!audioOn);
+});
+
+// ── BOOT SEQUENCE ──
+(function boot(){
+  const steps=[[200,'Loading'],[500,'Building particles'],[850,'Ready']];
+  steps.forEach(([ms,txt])=>setTimeout(()=>{loadTxt.textContent=txt;barFill.style.width=(steps.indexOf(steps.find(s=>s[0]===ms))+1)/steps.length*100+'%';},ms));
+  setTimeout(()=>{
+    barFill.style.width='100%';
+    setTimeout(()=>{sLoader.classList.add('gone');sAct.classList.remove('gone');},300);
+  },1100);
+})();
+</script>
+</body>
+</html>
